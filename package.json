@@ -1,0 +1,19 @@
+{
+  "name": "genealis",
+  "version": "1.0.0",
+  "description": "Genealis - rede genealógica local",
+  "main": "main.js",
+  "author": "Genealis",
+  "scripts": { "start": "electron .", "dist": "electron-builder" },
+  "build": {
+    "appId": "app.genealis.desktop",
+    "productName": "Genealis",
+    "files": ["main.js", "preload.js", "index.html", "package.json"],
+    "publish": [{ "provider": "github", "owner": "SEU_UTILIZADOR_GITHUB", "repo": "genealis" }],
+    "win": { "target": "nsis" },
+    "mac": { "target": "dmg" },
+    "linux": { "target": "AppImage" }
+  },
+  "dependencies": { "electron-updater": "^6.3.9" },
+  "devDependencies": { "electron": "^33.2.0", "electron-builder": "^25.1.8" }
+}
