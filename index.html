@@ -1,0 +1,177 @@
+<!DOCTYPE html><html lang="pt"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Genealis</title>
+<style>
+:root{--p:#1f2f4a;--a:#8c2f39;--l:#d3d8e0}
+*{box-sizing:border-box}
+body{margin:0;display:flex;height:100vh;font:15px/1.45 system-ui,sans-serif;color:#1d2330;background:#eceff3}
+h1,h2,h3{font-family:Georgia,serif;font-weight:600}
+nav{width:180px;background:var(--p);color:#fff;padding:12px;display:flex;flex-direction:column;gap:3px;flex:none}
+nav h1{font-size:21px;margin:0 0 12px;display:flex;gap:8px;align-items:center}
+nav button{background:none;border:0;color:#fff;text-align:left;padding:8px;border-radius:6px;font:inherit;cursor:pointer}
+nav button:hover,nav button.on{background:#ffffff26}
+section{flex:1;display:flex;flex-direction:column;min-width:0}
+#top{padding:10px 16px;background:#fff;border-bottom:1px solid var(--l)}
+main{flex:1;overflow:auto;padding:16px}
+aside{width:210px;background:#fff;border-left:1px solid var(--l);padding:12px;overflow:auto;flex:none;font-size:13px}
+.card{background:#fff;border:1px solid var(--l);border-radius:8px;padding:12px;margin:0 0 12px}
+.b{background:var(--p);color:#fff;border:0;padding:7px 12px;border-radius:6px;cursor:pointer;font:inherit}
+.b.s{background:#dde2ea;color:#1d2330}
+input,select,textarea{font:inherit;padding:6px;border:1px solid #b9c0cc;border-radius:6px;width:100%}
+label{display:block;font-size:12px;color:#555;margin-top:8px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0 12px}
+a{color:var(--p);cursor:pointer;text-decoration:underline}
+.bar{display:flex;height:14px;background:#e6e9ee;border-radius:4px;overflow:hidden}
+.row{display:grid;grid-template-columns:130px 1fr 36px;gap:8px;align-items:center;margin:4px 0;font-size:13px}
+#net{background:#e6f2fb;border-radius:8px;overflow:auto}
+details{margin-left:14px}summary{cursor:pointer;padding:3px 0}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--l);padding:5px;text-align:left;vertical-align:top}
+.m{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+@media(max-width:800px){body{flex-direction:column;height:auto}nav{width:auto;flex-direction:row;flex-wrap:wrap}aside{width:auto}}
+</style></head><body>
+<nav><h1><svg width=28 height=28 viewBox="0 0 28 28"><g stroke="#fff" fill="none" stroke-width="2"><path d="M14 22V13M14 13 7 9M14 13l7-4"/><circle cx=14 cy=24 r=2.5 fill="#fff"/><circle cx=7 cy=7 r=3.5 /><circle cx=21 cy=7 r=3.5 /></g></svg>Genealis</h1>
+<button data-v=l onclick="view('l')">Pessoas</button><button data-v=f onclick="view('f')">Adicionar pessoa</button><button data-v=r onclick="view('r')">Rede</button><button data-v=g onclick="view('g')">Gráficos</button><button data-v=v id=nv onclick="view('v')">Verificações</button><button data-v=d onclick="view('d')">Importar / Exportar</button><button data-v=h onclick="view('h')">Como usar</button></nav>
+<section><div id=top><input id=q placeholder="Pesquisar nome, apelido, lugar, freguesia, ano, pais ou cônjuge…" oninput="this.value?view('s',this.value):view('l')"></div><main></main></section><aside></aside>
+<datalist id=dl></datalist>
+<script>
+const $=s=>document.querySelector(s),E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),uid=()=>Math.random().toString(36).slice(2,9),
+N=s=>(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),Y=d=>(String(d||'').match(/\d{4}/)||[''])[0],P=id=>db.p.find(x=>x.id==id),
+DEF='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 90 90"><rect width=90 height=90 fill="#dde2ea"/><circle cx=45 cy=34 r=16 fill="#9aa5b8"/><path d="M12 90a33 33 0 0 1 66 0z" fill="#9aa5b8"/></svg>'),
+LB={nome:'Nome',sexo:'Sexo',lugar:'Lugar',freg:'Freguesia',cid:'Cidade/Vila',nasc:'Nascimento',sn:'Fonte do nascimento',bat:'Batismo',sb:'Fonte do batismo',mor:'Falecimento',sm:'Fonte do óbito',obs:'Observações',foto:'Fotografia'};
+let db={p:[],r:[],v:[],vr:[],m:{},...JSON.parse(localStorage.genealis||'{}')},dir=null,photo='',Q=0,CUR,NF={k:'',v:''},CG='freg';
+async function save(){if(Q)return;try{localStorage.genealis=JSON.stringify(db)}catch(e){alert('Armazenamento do navegador cheio. Exporte os dados e escolha uma pasta.')}
+if(window.api&&localStorage.gdir)api.write(localStorage.gdir,'genealis.genealis',JSON.stringify(db)).catch(()=>{});else if(dir)try{const w=await(await dir.getFileHandle('genealis.genealis',{create:true})).createWritable();await w.write(JSON.stringify(db));await w.close()}catch(e){}}
+const par=(id,sx)=>{const r=db.r.find(r=>r.t=='f'&&r.c==id&&P(r.p)?.sexo==sx);return r&&P(r.p)},
+kids=id=>db.r.filter(r=>r.t=='f'&&r.p==id).map(r=>P(r.c)).filter(Boolean),
+sp=id=>db.r.filter(r=>r.t=='c'&&(r.a==id||r.b==id)).map(r=>({r,p:P(r.a==id?r.b:r.a)})).filter(x=>x.p),
+nm=p=>p?p.nome:'—',
+comp=p=>{const f=par(p.id,'M'),m=par(p.id,'F'),c=[p.nome,p.sexo,p.lugar,p.freg,p.cid,p.nasc,p.bat,p.mor,f,m,f&&par(f.id,'M'),f&&par(f.id,'F'),m&&par(m.id,'M'),m&&par(m.id,'F')];return Math.round(c.filter(Boolean).length/c.length*100)},
+docs=p=>{const e=[['nasc','sn'],['bat','sb'],['mor','sm']].filter(([d])=>p[d]).map(([d,s])=>p[s]);sp(p.id).forEach(x=>{if(x.r.d)e.push(x.r.s)});return e.length?Math.round(e.filter(Boolean).length/e.length*100):0},
+bar=v=>`<div class=bar style="height:8px;width:200px"><i style="width:${v}%;background:var(--p)"></i></div>`,
+sim=(a,b)=>{const x=N(a.nome).split(/\s+/),y=N(b.nome).split(/\s+/);let s=0;
+if(x[0]==y[0]&&x.at(-1)==y.at(-1))s+=45;else s+=x.filter(w=>y.includes(w)).length/Math.max(x.length,y.length)*30;
+if(Y(a.nasc)&&Y(a.nasc)==Y(b.nasc))s+=20;
+[['pn','M'],['mn','F']].forEach(([k,sx])=>{const o=N(a[k]).split(' ')[0],q=N(nm(par(b.id,sx))).split(' ')[0];if(o&&o==q)s+=10});
+if(a.freg&&N(a.freg)==N(b.freg))s+=5;return s},
+fp=(n,sx)=>{if(!n)return;let q=db.p.find(x=>N(x.nome)==N(n));if(!q){q={id:uid(),nome:n,sexo:sx,h:[]};db.p.push(q)}return q},
+link=(id,e)=>{[[e.pn,'M'],[e.mn,'F']].forEach(([n,sx])=>{const q=fp(n,sx);if(!q)return;db.r=db.r.filter(r=>!(r.t=='f'&&r.c==id&&r.k=='bio'&&P(r.p)?.sexo==sx&&r.p!=q.id));if(!db.r.some(r=>r.t=='f'&&r.p==q.id&&r.c==id))db.r.push({id:uid(),t:'f',p:q.id,c:id,k:'bio',ok:true})});
+const c=fp(e.cn,P(id).sexo=='M'?'F':'M');if(c){const x=db.r.find(r=>r.t=='c'&&[r.a,r.b].includes(c.id)&&[r.a,r.b].includes(id));if(x){if(e.cd)x.d=e.cd;if(e.cs)x.s=e.cs}else db.r.push({id:uid(),t:'c',a:id,b:c.id,d:e.cd||'',s:e.cs||''})}save()},
+add=(n,ex)=>{const o=n.id;if(!o||P(o))n.id=uid();if(o&&o!=n.id)db.m[o]=n.id;n.h=n.h||[];db.p.push(n);link(n.id,ex||{});return n.id},
+upd=(id,n)=>{const p=P(id);p.h=p.h||[];Object.keys(LB).forEach(k=>{if((n[k]||'')!=(p[k]||'')){const f=k=='foto';p.h.push({t:new Date().toLocaleString('pt-PT'),c:LB[k],a:f?'(foto)':p[k]||'',n:f?'(foto)':n[k]||''});p[k]=n[k]}});save()},
+flush=()=>{db.vr=db.vr.filter(r=>{const ks=r.t=='f'?['p','c']:['a','b'],i=ks.map(k=>db.m[r[k]]||r[k]);if(!i.every(P))return true;const x={...r,[ks[0]]:i[0],[ks[1]]:i[1]};if(!db.r.some(q=>q.t==x.t&&q[ks[0]]==i[0]&&q[ks[1]]==i[1]))db.r.push(x);return false})};
+
+function view(v,a){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v==v));if(v!='s')$('#q').value='';
+$('#nv').textContent='Verificações'+(db.v.length?` (${db.v.length})`:'');$('#dl').innerHTML=db.p.map(p=>`<option value="${E(p.nome)}">`).join('');
+$('main').innerHTML='';({l:list,p:ficha,f:form,r:net,g:charts,v:verif,d:data,h:help,s:search})[v](a)}
+const tbl=r=>`<div class=card><table>${r.map(p=>`<tr><td><a onclick="view('p','${p.id}')">${E(p.nome)}</a><td>${E(p.nasc)}<td>${E([p.lugar,p.freg,p.cid].filter(Boolean).join(', '))}`).join('')||'<tr><td>Sem registos'}</table></div>`;
+function search(q){const t=N(q).split(/\s+/).filter(Boolean),r=db.p.filter(p=>{const h=N([p.nome,p.lugar,p.freg,p.cid,Y(p.nasc),nm(par(p.id,'M')),nm(par(p.id,'F')),...sp(p.id).map(x=>x.p.nome)].join(' '));return t.every(w=>h.includes(w))});
+$('main').innerHTML=`<h2>${r.length} resultado(s)</h2>`+tbl(r)}
+function list(){const G={};db.p.forEach(p=>{const f=p.freg||'(sem freguesia)',l=p.lugar||'(sem lugar)';((G[f]??={})[l]??=[]).push(p)});
+$('main').innerHTML=`<h2>Pessoas (${db.p.length})</h2><div class=card>`+(Object.keys(G).sort().map(f=>`<details><summary><b>${E(f)}</b> · ${Object.values(G[f]).flat().length}</summary>${Object.keys(G[f]).sort().map(l=>`<details><summary>${E(l)} · ${G[f][l].length}</summary>${G[f][l].sort((a,b)=>a.nome.localeCompare(b.nome)).map(p=>`<div style="margin-left:18px"><a onclick="view('p','${p.id}')">${E(p.nome)}</a> <small>${E(Y(p.nasc))}</small></div>`).join('')}</details>`).join('')}</details>`).join('')||'Ainda não há pessoas. Comece por "Adicionar pessoa" ou importe um ficheiro.')+'</div>'}
+function ficha(id){const p=P(id);if(!p)return view('l');const f=par(id,'M'),m=par(id,'F'),L=q=>q?`<a onclick="view('p','${q.id}')">${E(q.nome)}</a>`:'—',ev=[];
+if(p.nasc)ev.push([Y(p.nasc),'Nascimento',p.nasc,p.sn]);if(p.bat)ev.push([Y(p.bat),'Batismo',p.bat,p.sb]);
+sp(id).forEach(x=>ev.push([Y(x.r.d),'Casamento com '+x.p.nome,x.r.d,x.r.s]));kids(id).forEach(c=>ev.push([Y(c.nasc),'Nascimento de '+c.nome,c.nasc,'']));if(p.mor)ev.push([Y(p.mor),'Falecimento',p.mor,p.sm]);
+ev.sort((a,b)=>(a[0]||9999)-(b[0]||9999));const gp=(q,s)=>q&&par(q.id,s);
+$('main').innerHTML=`<div class=card><div class=m><img src="${p.foto||DEF}" width=90 height=90 style="border-radius:50%;object-fit:cover"><div><h2 style=margin:0>${E(p.nome)}</h2>${E([p.lugar&&'Lugar de '+p.lugar,p.freg&&'freguesia de '+p.freg,p.cid].filter(Boolean).join(', '))}</div></div>
+Completude da ficha: <b>${comp(p)}%</b>${bar(comp(p))}Fiabilidade documental: <b>${docs(p)}%</b>${bar(docs(p))}<br><button class=b onclick="view('f','${id}')">Editar</button> <button class="b s" onclick="del('${id}')">Apagar</button></div>
+<div class=card><div class=g><div><label>Pai</label>${L(f)}</div><div><label>Mãe</label>${L(m)}</div><div><label>Avô paterno</label>${L(gp(f,'M'))}</div><div><label>Avó paterna</label>${L(gp(f,'F'))}</div><div><label>Avô materno</label>${L(gp(m,'M'))}</div><div><label>Avó materna</label>${L(gp(m,'F'))}</div>
+<div><label>Cônjuge(s)</label>${sp(id).map(x=>L(x.p)+(x.r.d?' ('+E(x.r.d)+')':'')).join('<br>')||'—'}</div><div><label>Filhos</label>${kids(id).map(L).join('<br>')||'—'}</div></div></div>
+<div class=card><h3>Cronologia</h3><table>${ev.map(e=>`<tr><td><b>${e[0]||'?'}</b><td>${E(e[1])}<td>${E(e[2])}<td><small>${E(e[3])}</small>`).join('')}</table></div>
+<div class=card><h3>Observações</h3>${E(p.obs)||'—'}</div>
+<div class=card><h3>Histórico de alterações</h3><table>${(p.h||[]).slice().reverse().map(h=>`<tr><td>${E(h.t)}<td>${E(h.c)}<td>${E(h.a)||'—'} → ${E(h.n)||'—'}`).join('')||'<tr><td>Sem alterações'}</table></div>`}
+function del(id){if(!confirm('Apagar esta pessoa e as suas ligações?'))return;db.p=db.p.filter(p=>p.id!=id);db.r=db.r.filter(r=>![r.p,r.c,r.a,r.b].includes(id));save();view('l')}
+function pic(el){const r=new FileReader;r.onload=()=>{const i=new Image;i.onload=()=>{const c=document.createElement('canvas');c.width=c.height=150;const s=Math.min(i.width,i.height);c.getContext('2d').drawImage(i,(i.width-s)/2,(i.height-s)/2,s,s,0,0,150,150);photo=c.toDataURL('image/jpeg',.8)};i.src=r.result};r.readAsDataURL(el.files[0])}
+function form(id){const p=id?P(id):{},f=id&&par(id,'M'),m=id&&par(id,'F'),s=id&&sp(id)[0];photo=p.foto||'';
+const i=(k,l,v,x='')=>`<div><label>${l}</label><input id=f_${k} value="${E(v)}" ${x}></div>`;
+$('main').innerHTML=`<h2>${id?'Editar':'Adicionar'} pessoa</h2><div class=card><div class=g>${i('nome','Nome completo',p.nome)}
+<div><label>Sexo</label><select id=f_sexo><option value=M>Masculino<option value=F ${p.sexo=='F'?'selected':''}>Feminino</select></div><div><label>Fotografia (opcional)</label><input type=file accept="image/*" onchange=pic(this)></div>
+${i('lugar','Lugar (de batismo)',p.lugar)}${i('freg','Freguesia',p.freg)}${i('cid','Cidade/Vila',p.cid)}
+${i('nasc','Nascimento (dd/mm/aaaa)',p.nasc)}${i('sn','Fonte (livro, página)',p.sn)}${i('bat','Batismo (dd/mm/aaaa)',p.bat)}${i('sb','Fonte (livro, página)',p.sb)}${i('mor','Falecimento (dd/mm/aaaa)',p.mor)}${i('sm','Fonte (livro, página)',p.sm)}
+${i('pai','Pai',f?f.nome:'','list=dl')}${i('mae','Mãe',m?m.nome:'','list=dl')}${i('conj','Casou com',s?s.p.nome:'','list=dl')}${i('cd','Data do casamento',s?s.r.d:'')}${i('cs','Fonte do casamento',s?s.r.s:'')}</div>
+<label>Observações (profissões, causa de morte…)</label><textarea id=f_obs rows=3>${E(p.obs)}</textarea><p><small>Os avós preenchem-se na ficha do pai e da mãe.</small></p>
+<button class=b onclick="ok('${id||''}')">Guardar</button> <button class="b s" onclick="view('${id?'p':'l'}','${id||''}')">Cancelar</button></div>`}
+function ok(id){const g=k=>$('#f_'+k).value.trim(),n={};Object.keys(LB).filter(k=>k!='foto').forEach(k=>n[k]=g(k));n.foto=photo;if(!n.nome)return alert('Indique o nome completo.');
+const ex={pn:g('pai'),mn:g('mae'),cn:g('conj'),cd:g('cd'),cs:g('cs')};if(id){upd(id,n);link(id,ex);return view('p',id)}
+const st=db.p.find(q=>N(q.nome)==N(n.nome)&&!q.nasc&&!q.freg&&!q.lugar);if(st){upd(st.id,n);link(st.id,ex);return view('p',st.id)}
+const b=db.p.map(q=>[sim({...n,...ex},q),q]).sort((a,b)=>b[0]-a[0])[0];n.id=uid();
+if(b&&b[0]>=50)return cmp({id:uid(),n,ex,alvo:b[1].id,s:b[0]});view('p',add(n,ex))}
+function cmp(it){CUR=it;const o=it.alvo&&P(it.alvo),F=Object.keys(LB).filter(k=>k!='foto'),pc=Math.round(it.s/90*100);
+const rw=k=>{const a=o?o[k]||'':'',b=it.n[k]||'',r=!a&&b?'R':'L',rd=(v,t,c)=>`<label style="margin:0;color:#1d2330"><input type=radio name=c_${k} value=${v} ${c?'checked':''} style=width:auto> ${E(t)||'—'}</label>`;return `<tr style="${a!=b?'background:#fff6d8':''}"><td>${LB[k]}<td>${o?rd('L',a,r=='L'):'—'}<td>${rd('R',b,r=='R'||!o)}`};
+$('main').innerHTML=`<h2>${o?'Possível duplicado ('+pc+'% de semelhança)':'Novo registo importado'}</h2><p>À esquerda, o que já existe; à direita, o novo registo. Escolha o valor a manter em cada campo.</p><div class=card><table><tr><th>Campo<th>${o?'Já existe':''}<th>Novo${F.map(rw).join('')}${o?[['Pai',nm(par(o.id,'M')),(it.hn||it.ex).pn],['Mãe',nm(par(o.id,'F')),(it.hn||it.ex).mn]].map(([l,a,b])=>`<tr><td>${l}<td>${E(a)}<td>${E(b||'—')}`).join(''):''}</table></div>
+<div class=m>${o?`<button class=b onclick="rs('m')">Mesma pessoa · guardar escolhas</button>`:''}<button class=b onclick="rs('n')">${o?'Pessoa diferente · adicionar':'Aceitar como nova pessoa'}</button><button class="b s" onclick="rs('l')">Mais tarde</button></div>`}
+function rs(a){const it=CUR,o=it.alvo&&P(it.alvo);
+if(a=='l'){if(!db.v.some(x=>x.id==it.id))db.v.push(it);save();return view('v')}
+let id;if(a=='m'){const n={};Object.keys(LB).filter(k=>k!='foto').forEach(k=>{const c=document.querySelector(`[name=c_${k}]:checked`);n[k]=c.value=='L'?o[k]||'':it.n[k]||''});n.foto=o.foto||it.n.foto;upd(o.id,n);link(o.id,it.ex);db.m[it.n.id]=o.id;id=o.id}else id=add(it.n,it.ex);
+db.v=db.v.filter(x=>x.id!=it.id);flush();save();view('p',id)}
+function verif(){const novos=db.v.filter(i=>!(i.alvo&&P(i.alvo))).length;$('main').innerHTML=`<h2>Verificações (${db.v.length})</h2><p>Estes registos só entram na base de dados depois de os confirmar.</p>${novos?`<div class=m><button class=b onclick="aceitarNovos()">Aceitar todos os novos (${novos})</button><small>Só os registos sem suspeita de duplicado. Os duvidosos ficam aqui para os rever um a um.</small></div>`:''}`+(db.v.slice(0,100).map(i=>`<div class=card><b>${E(i.n.nome)}</b> ${i.alvo&&P(i.alvo)?`— possível duplicado de <a onclick="view('p','${i.alvo}')">${E(nm(P(i.alvo)))}</a> (${Math.round(i.s/90*100)}%)`:'— novo registo'} <button class=b onclick="CUR=db.v.find(x=>x.id=='${i.id}');cmp(CUR)">Rever</button></div>`).join('')||'<div class=card>Nada por verificar.</div>')+(db.v.length>100?'<p>A mostrar os primeiros 100.</p>':'')}
+function aceitarNovos(){const t=db.v.filter(i=>!(i.alvo&&P(i.alvo)));if(!confirm(`Aceitar ${t.length} registos novos?`))return;Q=1;t.forEach(i=>add(i.n,i.ex||{}));db.v=db.v.filter(i=>!t.includes(i));flush();Q=0;save();view('v')}
+let MV=0;
+function ctr(id){NF.c=id;net()}
+function net(){const all=db.p;if(!all.length)return $('main').innerHTML='<h2>Rede de parentescos</h2><div class=card>Ainda não há pessoas.</div>';
+if(NF.c===undefined||(NF.c&&!P(NF.c)))NF.c=(all.find(p=>par(p.id,'M')&&par(par(p.id,'M').id,'M'))||all[0]).id;
+const U=+NF.u||3,D=NF.d==null?2:+NF.d,S=new Set(),pO=id=>db.r.filter(r=>r.t=='f'&&r.c==id).map(r=>r.p),kO=id=>db.r.filter(r=>r.t=='f'&&r.p==id).map(r=>r.c);
+if(NF.c){S.add(NF.c);let f=[NF.c];for(let i=0;i<U;i++){f=f.flatMap(pO).filter(x=>P(x));f.forEach(x=>S.add(x))}f=[NF.c];for(let i=0;i<D;i++){f=f.flatMap(kO).filter(x=>P(x));f.forEach(x=>S.add(x))}[...S].forEach(id=>sp(id).forEach(x=>S.add(x.p.id)))}
+else all.filter(p=>!NF.k||!NF.v||p[NF.k]==NF.v).forEach(p=>S.add(p.id));
+const vals=NF.k?[...new Set(all.map(p=>p[NF.k]).filter(Boolean))].sort():[],sel=(a,v,f)=>`<select style=width:auto onchange="${f}">${a.map(n=>`<option ${n==v?'selected':''}>${n}`).join('')}</select>`,
+ctl=`<input list=dl placeholder="Centrar numa pessoa…" style=width:210px onchange="const p=db.p.find(x=>x.nome==this.value);if(p)ctr(p.id)"> `+(NF.c?`Centrada em <b>${E(nm(P(NF.c)))}</b> <button class="b s" onclick="view('p','${NF.c}')">Abrir ficha</button> Gerações acima ${sel([1,2,3,4,5],U,'NF.u=this.value;net()')} abaixo ${sel([0,1,2,3,4],D,'NF.d=this.value;net()')} <button class="b s" onclick="NF.c='';net()">Ver várias pessoas</button>`
+:`Mostrar <select style=width:auto onchange="NF.k=this.value;NF.v='';net()">${[['','Todas as pessoas'],['cid','Por Cidade/Vila'],['freg','Por Freguesia'],['lugar','Por Lugar']].map(([k,l])=>`<option value="${k}" ${k==NF.k?'selected':''}>${l}`).join('')}</select>${NF.k?`<select style=width:auto onchange="NF.v=this.value;net()"><option value="">Todos${vals.map(v=>`<option value="${E(v)}" ${v==NF.v?'selected':''}>${E(v)}`).join('')}</select>`:''}`),
+top_=`<h2>Rede de parentescos</h2><div class="m card">${ctl} <small>Roda do rato: zoom · arrastar: mover · clique numa pessoa: centrar</small></div>`;
+if(S.size>200)return $('main').innerHTML=top_+`<div class=card>São ${S.size} pessoas, demasiadas para uma imagem legível. Centre a rede numa pessoa ou filtre por lugar.</div>`;
+const ids=[...S],R=db.r.filter(r=>r.t=='f'?S.has(r.p)&&S.has(r.c):S.has(r.a)&&S.has(r.b)),g={};ids.forEach(i=>g[i]=0);
+for(let i=0;i<10;i++)R.forEach(r=>{if(r.t=='f')g[r.c]=Math.max(g[r.c],g[r.p]+1);else g[r.a]=g[r.b]=Math.max(g[r.a],g[r.b])});
+const O=[],sn=new Set(),vis=id=>{if(sn.has(id))return;sn.add(id);R.filter(r=>r.t=='f'&&r.c==id).map(r=>P(r.p)).sort((a,b)=>(a.sexo=='M'?0:1)-(b.sexo=='M'?0:1)).forEach(p=>vis(p.id));O.push(id);R.filter(r=>r.t=='c'&&(r.a==id||r.b==id)).forEach(r=>vis(r.a==id?r.b:r.a))};
+ids.filter(i=>!R.some(r=>r.t=='f'&&r.p==i)).sort((a,b)=>N(P(a).nome).localeCompare(N(P(b).nome))).forEach(vis);ids.forEach(vis);
+const rk={},X={},SL=170,H=160,gs=[...new Set(ids.map(i=>g[i]))].sort((a,b)=>a-b);O.forEach((id,i)=>rk[id]=i);
+gs.forEach(gi=>{const row=ids.filter(i=>g[i]==gi).sort((a,b)=>rk[a]-rk[b]);
+const hp=id=>R.some(r=>r.t=='f'&&r.c==id),UN=[];
+row.forEach(id=>{const q=UN.at(-1);if(!hp(id)&&q&&q.m.some(m=>R.some(r=>r.t=='c'&&((r.a==id&&r.b==m)||(r.b==id&&r.a==m)))))q.m.push(id);else UN.push({m:[id],ps:R.filter(r=>r.t=='f'&&r.c==id).map(r=>r.p)})});
+let pv=null;const ky=u=>u.ps.slice().sort().join();
+for(let a=0;a<UN.length;){let b=a+1;while(UN[a].ps.length&&b<UN.length&&ky(UN[b])==ky(UN[a]))b++;
+const gr=UN.slice(a,b),n=gr.reduce((s,u)=>s+u.m.length,0),xs=UN[a].ps.map(p=>X[p]).filter(x=>x!=null);
+let L=xs.length?xs.reduce((s,t)=>s+t)/xs.length-(n-1)*SL/2:(pv==null?0:pv+SL);if(pv!=null)L=Math.max(L,pv+SL);
+gr.forEach(u=>u.m.forEach(id=>{X[id]=L;pv=L;L+=SL}));a=b}});
+[...gs].reverse().slice(1).forEach(gi=>{const row=ids.filter(i=>g[i]==gi).sort((a,b)=>X[a]-X[b]),us=[];
+row.forEach(id=>{const q=us.at(-1);if(q&&q.length==1&&R.some(r=>r.t=='c'&&((r.a==id&&r.b==q[0])||(r.b==id&&r.a==q[0]))))q.push(id);else us.push([id])});
+let pv=null;us.forEach(u=>{const ks=R.filter(r=>r.t=='f'&&u.includes(r.p)&&X[r.c]!=null).map(r=>X[r.c]);let L=X[u[0]]+(ks.length?ks.reduce((s,t)=>s+t)/ks.length-u.reduce((s,i)=>s+X[i],0)/u.length:0);if(pv!=null)L=Math.max(L,pv+SL);u.forEach(i=>{X[i]=L;pv=L;L+=SL})})});
+const mn=Math.min(...ids.map(i=>X[i]));ids.forEach(i=>X[i]+=80-mn);const pos=id=>[X[id],(g[id]-gs[0])*H+50];let s='';
+R.forEach(r=>{if(r.t=='f'){const[a,b]=pos(r.p),[c,d]=pos(r.c);s+=`<path d="M${a} ${b+24}C${a} ${(b+d)/2} ${c} ${(b+d)/2} ${c} ${d-24}" fill=none stroke="${r.ok?'#456':'#c60'}" stroke-width=1.6 ${r.ok&&r.k!='adot'?'':'stroke-dasharray="2 4"'}/>`}
+else{const[a,b]=pos(r.a),[c,d]=pos(r.b),mx=(a+c)/2,ad=Math.abs(a-c)<=SL+1&&b==d;s+=(ad?`<path d="M${a} ${b}L${c} ${d}"`:`<path d="M${a} ${b+24}Q${mx} ${b+62} ${c} ${d+24}"`)+` fill=none stroke="#8c2f39" stroke-width=2 stroke-dasharray="7 5"/><g transform="translate(${mx} ${ad?b:b+43})"><circle cx=-5 r=6 fill="#e6f2fb" stroke="#8c2f39"/><circle cx=5 r=6 fill="#e6f2fb" stroke="#8c2f39"/></g>`}});
+ids.forEach(id=>{const p=P(id),[x,y]=pos(id);s+=`<g onclick="if(!MV)ctr('${id}')" style=cursor:pointer><rect x=${x-72} y=${y-24} width=144 height=48 rx=8 fill="${p.sexo=='F'?'#f6e1e8':'#dcebfa'}" stroke="${id==NF.c?'#8c2f39':'#456'}" stroke-width=${id==NF.c?3:1}/><text x=${x} y=${y-4} text-anchor=middle font-size=13 fill="#1d2330">${E(p.nome.length>22?p.nome.slice(0,21)+'…':p.nome)}</text><text x=${x} y=${y+13} text-anchor=middle font-size=11 fill="#555">${E(Y(p.nasc))}${p.mor?' – '+E(Y(p.mor)):''}${p.lugar?' · '+E(p.lugar.slice(0,16)):''}</text></g>`});
+$('main').innerHTML=top_+`<div id=net style="height:68vh;cursor:grab"><svg width=100% height=100% style=display:block><g id=vp>${s}</g></svg></div>`;
+const el=$('#net'),vp=$('#vp'),W=Math.max(...ids.map(i=>X[i]))+90,Hh=(gs.at(-1)-gs[0])*H+100;const kf=Math.min(1,el.clientWidth/W,el.clientHeight/Hh)||1,[cx,cy]=NF.c&&S.has(NF.c)?pos(NF.c):[W/2,Hh/2],cw=el.clientWidth,ch=el.clientHeight;let k=Math.max(kf,.6),tx=W*k<=cw?(cw-W*k)/2:cw/2-cx*k,ty=Hh*k<=ch?(ch-Hh*k)/2:ch/2-cy*k,dn=null;
+const ap=()=>vp.setAttribute('transform',`translate(${tx} ${ty}) scale(${k})`);ap();
+el.onwheel=e=>{e.preventDefault();const f=e.deltaY<0?1.15:.87,r=el.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;tx=mx-(mx-tx)*f;ty=my-(my-ty)*f;k*=f;ap()};
+el.onmousedown=e=>{dn={x:e.clientX,y:e.clientY,tx,ty}};
+window.onmousemove=e=>{if(!dn)return;const dx=e.clientX-dn.x,dy=e.clientY-dn.y;if(Math.abs(dx)+Math.abs(dy)>4)MV=1;tx=dn.tx+dx;ty=dn.ty+dy;ap()};
+window.onmouseup=()=>{dn=null;setTimeout(()=>MV=0,50)}}
+const cnt=a=>a.reduce((o,k)=>(o[k]=(o[k]||0)+1,o),{}),tp=(o,n)=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,n),
+bars=(t,rows,cl=['#1f2f4a'])=>{const mx=Math.max(1,...rows.map(r=>r.slice(1).reduce((a,b)=>a+b,0)));return `<div class=card><h3>${t}</h3>`+(rows.map(([l,...v])=>`<div class=row><span>${E(l)}</span><div class=bar>${v.map((x,i)=>`<i style="width:${x/mx*100}%;background:${cl[i]}"></i>`).join('')}</div><b>${v.reduce((a,b)=>a+b)}</b></div>`).join('')||'Sem dados')+'</div>'};
+function charts(){const G={};db.p.forEach(p=>{const k=p[CG]||'(sem dados)';(G[k]??=[0,0])[p.sexo=='F'?1:0]++});const W=p=>N(p.nome).split(/\s+/);
+$('main').innerHTML=`<h2>Gráficos</h2><div class=m>Agrupar por <select style=width:auto onchange="CG=this.value;charts()">${[['cid','Cidade/Vila'],['freg','Freguesia'],['lugar','Lugar']].map(([k,l])=>`<option value=${k} ${k==CG?'selected':''}>${l}`).join('')}</select></div>`
++bars('Homens (azul) e mulheres (rosa)',Object.entries(G).map(([k,v])=>[k,...v]),['#4a7fc1','#d77aa0'])+bars('Nomes mais frequentes',tp(cnt(db.p.map(p=>W(p)[0])),10))+bars('Apelidos mais frequentes',tp(cnt(db.p.map(p=>W(p).at(-1))),10))
++bars('Nascimentos por ano',Object.entries(cnt(db.p.map(p=>Y(p.nasc)).filter(Boolean))).sort().map(([y,n])=>[y,n]),['#8c2f39'])}
+const dl=(n,t,m)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:m}));a.download=n;a.click()},
+ged=()=>{const M='JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' '),gd=s=>{const m=(s||'').match(/(\d+)\/(\d+)\/(\d{4})/);return m?+m[1]+' '+M[m[2]-1]+' '+m[3]:s},F={},fam=(h,w)=>F[h+'|'+w]??={h,w,c:[],d:''},id=x=>'@I'+x+'@';
+db.r.filter(r=>r.t=='c').forEach(r=>{const[h,w]=P(r.a)?.sexo=='F'?[r.b,r.a]:[r.a,r.b];fam(h,w).d=r.d});
+db.p.forEach(c=>{const f=par(c.id,'M'),m=par(c.id,'F');if(f||m)fam(f?.id||'',m?.id||'').c.push(c.id)});const fl=Object.values(F);let o='0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n';
+db.p.forEach(p=>{const n=p.nome.split(' ');o+=`0 ${id(p.id)} INDI\n1 NAME ${n.slice(0,-1).join(' ')} /${n.at(-1)}/\n1 SEX ${p.sexo}\n`;
+if(p.nasc)o+=`1 BIRT\n2 DATE ${gd(p.nasc)}\n`+(p.sn?`2 SOUR ${p.sn}\n`:'');if(p.bat)o+=`1 CHR\n2 DATE ${gd(p.bat)}\n2 PLAC ${[p.lugar,p.freg,p.cid].filter(Boolean).join(', ')}\n`;
+if(p.mor)o+=`1 DEAT\n2 DATE ${gd(p.mor)}\n`;if(p.obs)o+=`1 NOTE ${p.obs.replace(/\n/g,' ')}\n`;fl.forEach((f,i)=>{if(f.h==p.id||f.w==p.id)o+=`1 FAMS @F${i}@\n`;if(f.c.includes(p.id))o+=`1 FAMC @F${i}@\n`})});
+fl.forEach((f,i)=>{o+=`0 @F${i}@ FAM\n`+(f.h?`1 HUSB ${id(f.h)}\n`:'')+(f.w?`1 WIFE ${id(f.w)}\n`:'')+(f.d?`1 MARR\n2 DATE ${gd(f.d)}\n`:'')+f.c.map(c=>`1 CHIL ${id(c)}\n`).join('')});return o+'0 TRLR\n'},
+exp=k=>{if(k=='g')dl('rede.genealis',JSON.stringify({app:'genealis',v:1,p:db.p,r:db.r}),'application/json');
+else if(k=='c')dl('pessoas.csv','\ufeff'+'nome;sexo;lugar;freguesia;cidade;nascimento;batismo;falecimento;observacoes\n'+db.p.map(p=>[p.nome,p.sexo,p.lugar,p.freg,p.cid,p.nasc,p.bat,p.mor,p.obs].map(x=>'"'+String(x||'').replace(/"/g,'""')+'"').join(';')).join('\n'),'text/csv');else dl('rede.ged',ged(),'text/plain')},
+pn=(d,id,sx)=>{const r=d.r.find(r=>r.t=='f'&&r.c==id&&d.p.find(y=>y.id==r.p)?.sexo==sx);return r?d.p.find(y=>y.id==r.p).nome:''};
+function imp(f){const r=new FileReader;r.onload=()=>{try{const d=JSON.parse(r.result);d.p.forEach(p=>{const b=db.p.map(q=>[sim({...p,pn:pn(d,p.id,'M'),mn:pn(d,p.id,'F')},q),q]).sort((a,b)=>b[0]-a[0])[0],same=P(p.id);
+db.v.push({id:uid(),n:p,ex:{},hn:{pn:pn(d,p.id,'M'),mn:pn(d,p.id,'F')},alvo:same?same.id:b&&b[0]>=50?b[1].id:null,s:same?90:b?b[0]:0})});db.vr.push(...d.r);save();view('v')}catch(e){alert('Ficheiro inválido.')}};r.readAsText(f.files[0])}
+function data(){$('main').innerHTML=`<h2>Importar / Exportar</h2><div class=card><h3>Exportar</h3><p>O ficheiro .genealis leva pessoas, relações, fontes e fotografias. Use-o para passar tudo para outro computador.</p><div class=m><button class=b onclick="exp('g')">Exportar .genealis</button><button class="b s" onclick="exp('c')">Exportar CSV</button><button class="b s" onclick="exp('e')">Exportar GEDCOM</button></div></div>
+<div class=card><h3>Adicionar pessoas de outro ficheiro</h3><p>Escolha o .genealis de um amigo. Nada entra na sua base de dados diretamente: cada pessoa vai primeiro para "Verificações".</p><input type=file accept=".genealis,.json" onchange=imp(this)></div>`}
+async function pick(){if(window.api){const d=await api.pick();if(d){localStorage.gdir=d;await save();pastas()}return}if(!window.showDirectoryPicker)return alert('Este navegador não deixa escolher pastas. Use o Chrome ou o Edge.');try{dir=await showDirectoryPicker({mode:'readwrite'});await save();pastas()}catch(e){}}
+const pastas=()=>$('aside').innerHTML=`<h3>Pastas</h3><p>Escolha a pasta do computador onde a Genealis grava uma cópia (<code>genealis.genealis</code>) a cada alteração.</p><button class=b onclick=pick()>Escolher pasta…</button><p>${dir||localStorage.gdir?'Pasta ativa: <b>'+E(localStorage.gdir||dir.name)+'</b>':'Nenhuma pasta ativa. Os dados ficam guardados neste navegador.'}</p>`;
+function help(){$('main').innerHTML=`<h2>Como usar</h2><div class=card><p><b>Adicionar pessoa:</b> preencha a ficha (nome, local e datas de batismo, nascimento, óbito, fontes, pais, cônjuge). Os avós ficam ligados através do pai e da mãe.</p>
+<p><b>Pessoas:</b> lista por freguesia, depois lugar, depois nome. Clique num nome para abrir a ficha com cronologia, indicadores e histórico de alterações.</p>
+<p><b>Pesquisa:</b> a barra no topo encontra nomes, apelidos, lugares, freguesias, anos de nascimento, pais e cônjuges, mesmo em freguesias diferentes.</p>
+<p><b>Rede:</b> mostra os parentescos ligados por linhas. Casamentos aparecem a tracejado com alianças. Pode filtrar por cidade/vila, freguesia ou lugar, e clicar numa pessoa para abrir a ficha.</p>
+<p><b>Gráficos:</b> homens e mulheres, nomes e apelidos mais frequentes e nascimentos por ano.</p>
+<p><b>Indicadores:</b> a completude mede quanta informação a ficha tem. A fiabilidade documental mede quantas datas têm fonte indicada.</p>
+<p><b>Duplicados e Verificações:</b> ao guardar ou importar, a Genealis compara com quem já existe. Se houver dúvida, mostra o existente à esquerda e o novo à direita para escolher campo a campo. "Mais tarde" deixa o caso em Verificações. Nada entra na base de dados sem confirmação.</p>
+<p><b>Pastas, importar e exportar:</b> escolha uma pasta para guardar cópias automáticas. Exporte em .genealis, CSV ou GEDCOM, e importe o ficheiro de um amigo para juntar o trabalho dos dois.</p></div>`}
+pastas();view('l');
+</script></body></html>
